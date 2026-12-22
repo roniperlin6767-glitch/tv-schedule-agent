@@ -1,9 +1,10 @@
 import json
 import os
+import urllib.request
+import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 
 CHANNELS = [
-    # דוגמאות מתוך הרשימה שלך — אפשר להוסיף בהמשך את שאר ה-212
     "kan11", "14", "16", "keshet12", "reshet13", "economy", "channel-9",
     "i24news-hebrew", "i24news-arabic", "i24news-french", "i24news-english-world",
     "makan-33", "ma-an-tv",
@@ -13,6 +14,28 @@ CHANNELS = [
     "kids", "junior", "ak", "keshet-12", "now-14", "glglz", "radio103fm",
 ]
 
+RSS_SOURCES = {
+    # הוסף כאן כתובות RSS/XML ציבוריות לערוצים שתרצה לשלוף להם כותרות
+}
+
+def fetch_rss_items(url: str, date_str: str, channel_id: str, limit: int = 5):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        xml_data = resp.read()
+    root = ET.fromstring(xml_data)
+    items = []
+    for item in root.findall(".//item")[:limit]:
+        title = (item.findtext("title") or "").strip()
+        pub_date = (item.findtext("pubDate") or "").strip()
+        if title:
+            items.append({
+                "time": pub_date[17:22] if len(pub_date) >= 22 else "12:00",
+                "title": title,
+                "subtitle": channel_id,
+                "date": date_str,
+            })
+    return items
+
 def main():
     now = datetime.now(timezone.utc)
     today_str = now.strftime("%Y-%m-%d")
@@ -20,21 +43,28 @@ def main():
 
     channels_data = {}
     for cid in CHANNELS:
-        # כאן מחברים בהמשך מקורות/פידים אמיתיים לכל ערוץ (RSS/לוח שידורים/רדיו)
-        channels_data[cid] = [
-            {
+        today_items = []
+        rss_url = RSS_SOURCES.get(cid)
+        if rss_url:
+            try:
+                today_items = fetch_rss_items(rss_url, today_str, cid)
+            except Exception:
+                today_items = []
+
+        if not today_items:
+            today_items = [{
                 "time": "12:00",
                 "title": "עדכון יומי ממתין למקור שידורים",
                 "subtitle": cid,
                 "date": today_str,
-            },
-            {
-                "time": "12:00",
-                "title": "לוח מחר ממתין למקור שידורים",
-                "subtitle": cid,
-                "date": tomorrow_str,
-            },
-        ]
+            }]
+
+        channels_data[cid] = today_items + [{
+            "time": "12:00",
+            "title": "לוח מחר ממתין למקור שידורים",
+            "subtitle": cid,
+            "date": tomorrow_str,
+        }]
 
     payload = {
         "updatedAt": now.isoformat(),
