@@ -1,0 +1,32 @@
+name: Daily Schedule Agent
+
+on:
+  schedule:
+    # 10:00 UTC ≈ 12:00 בישראל (בחורף; בקיץ זה 13:00 אלא אם משנים ל-09:00 UTC)
+    - cron: "0 10 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run schedule agent
+        run: python scripts/update_schedule.py
+
+      - name: Commit updated schedule.json
+        run: |
+          git config user.name "schedule-agent"
+          git config user.email "agent@users.noreply.github.com"
+          git add docs/schedule.json
+          git diff --staged --quiet || (git commit -m "Update schedule.json" && git push)
